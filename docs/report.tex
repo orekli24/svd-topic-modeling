@@ -1,0 +1,509 @@
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\graphicspath{{../results/}{listings/}}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{verbatim}
+\usepackage{listings}
+
+
+\lstdefinestyle{pystyle}{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!45!black}\itshape,
+  stringstyle=\color{red!60!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  stepnumber=1,
+  numbersep=5pt,
+  showstringspaces=false,
+  breaklines=false,
+  frame=single,
+  framerule=0.5pt,
+  rulecolor=\color{black!55},
+  framesep=3pt,
+  xleftmargin=11pt,
+  xrightmargin=0pt,
+  aboveskip=6pt,
+  belowskip=6pt,
+  captionpos=b,
+  abovecaptionskip=3pt,
+  belowcaptionskip=2pt,
+}
+\lstset{style=pystyle}
+
+\begin{document}
+
+\title{Topic Modeling via SVD from Eigenvalue Decomposition\\
+on the BBC News Corpus}
+
+\author{\IEEEauthorblockN{Şükriye Ceren Örekli}
+\IEEEauthorblockA{
+BBF202E -- Numerical Methods in Computational Engineering\\
+Istanbul Technical University, Spring 2025--2026}}
+
+\maketitle
+
+
+\begin{abstract}
+This project implements a truncated SVD from scratch by treating
+it as an eigenvalue problem on $B = A^{\mathsf T}A$, which is
+solved with the Power Method together with Hotelling deflation
+and Gram--Schmidt re-orthogonalisation. The implementation is
+tested on the BBC News dataset, using $500$ articles from five
+categories to build a $6923 \times 500$ TF--IDF matrix. The
+top-$50$ singular values match \texttt{numpy.linalg.svd} to
+within $8.05 \times 10^{-8}$, well below the $10^{-3}$ tolerance
+asked for in the project. The leading axes recover readable
+contrasts (entertainment vs.\ athletics, tech vs.\ politics), and
+projecting documents onto the first two axes gives a clear
+separation between \textit{sport} and \textit{entertainment},
+though \textit{business} and \textit{politics} stay mixed.
+Only $29.60\%$ of $\|A\|_F^2$ is captured at $k = 50$, which
+shows that TF--IDF matrices are higher rank than the five-way
+category structure suggests.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Singular value decomposition, Power Method, Hotelling deflation,
+Latent Semantic Analysis, TF--IDF, low-rank approximation.
+\end{IEEEkeywords}
+
+
+\section{Introduction}
+
+Latent Semantic Analysis (LSA) is a way of finding hidden topics
+in a collection of documents using SVD~\cite{deerwester1990lsi}.
+Given a term--document matrix $A \in \mathbb{R}^{m \times n}$, the
+truncated factorisation $A_k = U_k \Sigma_k V_k^{\mathsf T}$ is
+the closest rank-$k$ matrix to $A$ in the Frobenius norm
+(Eckart--Young~\cite{golub2013matrix}), and the columns of $U_k$
+and $V_k$ can be read as topic axes over the vocabulary and over
+the documents.
+
+The goal of this project is to build the SVD from scratch,
+without using any library SVD or eigensolver. The matrix
+$B = A^{\mathsf T}A$ is symmetric and positive semi-definite, so
+its eigendecomposition $B v_i = \lambda_i v_i$ has
+$\lambda_i \ge 0$ and connects directly to the SVD of $A$:
+\begin{equation}
+\sigma_i = \sqrt{\lambda_i}, \quad
+u_i = \tfrac{1}{\sigma_i}\,A v_i, \quad
+V = [v_1\;\cdots\;v_k]. \label{eq:svd_from_eig}
+\end{equation}
+This reduces SVD to an eigenproblem on $B$, which is solved with
+the Power Method and deflation. The whole pipeline is then run on
+the BBC News dataset~\cite{greene2006bbc} to see how well the
+recovered axes correspond to the five news categories.
+
+
+\section{Methods}
+
+The work has three parts: building the TF--IDF matrix, computing
+the top-$k$ eigenpairs of $B = A^{\mathsf T}A$ with the Power
+Method, and then using those eigenpairs to recover $U$, $\sigma$
+and $V^{\mathsf T}$ through (\ref{eq:svd_from_eig}). Everything is
+written in a single Python script that uses only \texttt{numpy}
+and \texttt{matplotlib}. No SVD or eigensolver from any library is
+called during the construction.
+
+The corpus is $100$ raw-text articles from each of the five BBC
+categories. Each document is lowercased and split into tokens
+using the regex \verb|[a-z]+|, which throws away numbers and
+punctuation in one shot. Tokens shorter than three characters are
+dropped, and so are roughly $120$ stop-words (articles,
+auxiliaries, prepositions, plus boilerplate news words like
+\textit{said}, \textit{told}, \textit{mr}, \textit{mrs}). Words
+that appear in only one document are also removed
+($\mathrm{df} \ge 2$), because a column with a single non-zero
+entry just adds a near-zero singular value and slows things down.
+
+TF--IDF entries follow the smoothed form
+\begin{equation}
+A_{td} = \frac{\mathrm{count}(t, d)}{|d|}
+        \Bigl( \ln \frac{1 + N}{1 + \mathrm{df}(t)} + 1 \Bigr),
+\quad \|A_{:,d}\|_2 = 1, \label{eq:tfidf}
+\end{equation}
+and each column is L2-normalised after weighting. This makes
+$\|A\|_F^2 = n$ exactly, which is useful later when computing
+energy ratios. The matrix is saved to \texttt{tfidf\_matrix.npy}.
+
+The eigenproblem is solved on $B = A^{\mathsf T}A$ instead of
+$AA^{\mathsf T}$ because $B$ is only $500 \times 500$, while
+$AA^{\mathsf T}$ would be $6923 \times 6923$. Both have the same
+non-zero singular values. After forming $B$, it is symmetrised as
+$B \leftarrow \tfrac{1}{2}(B + B^{\mathsf T})$ to clean up the
+tiny asymmetry that floating-point arithmetic introduces.
+
+Each eigenpair is found with the Power Method
+(Fig.~\ref{fig:power}). The iteration stops when both the
+Rayleigh quotient and the eigenvector direction are stable to
+within $\tau = 10^{-9}$. Using only the eigenvalue as a stopping
+test would stop too early when two eigenvalues are close, because
+the eigenvalue can stop moving while the iterate is still
+rotating.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{listing1.png}
+\caption{Power Method implementation with a dual stopping criterion based on both the Rayleigh quotient and eigenvector direction change.}
+\label{fig:power}
+\end{figure}
+
+The matrix-vector product is written as \verb|B @ v|, so NumPy
+calls BLAS directly instead of running a Python loop.
+
+Once the top eigenpair is found, it is removed from $B$ using
+Hotelling deflation, $B \leftarrow B - \lambda_i v_i v_i^{\mathsf T}$,
+and the next iteration starts from a new random vector with seed
+$17 i + 3$. Using a different seed at each step matters; with a
+single shared seed, the new starting vector sometimes lands
+nearly orthogonal to the next dominant direction, and the
+iteration stalls.
+
+Deflation by itself is not enough. In the first version of this
+code, without re-orthogonalisation, the eigenvectors slowly
+started drifting and the singular values stopped matching the
+reference after about $20$ components. The fix was to project the
+new eigenvector twice onto the orthogonal complement of the ones
+already found,
+$v \leftarrow v - Q_i Q_i^{\mathsf T} v$. After adding this, the
+agreement with the reference held at around $10^{-8}$ for all
+$50$ components. The full loop is in Figure 2.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{listing2.png}
+\caption{Hotelling deflation loop with twice-applied Gram--Schmidt re-orthogonalisation.}
+\label{fig:deflate}
+\end{figure}
+
+On line~29 the Rayleigh quotient is recomputed against the
+original $B$, not the deflated copy, so that the eigenvalue
+estimate is not biased by the deflation. The second Gram--Schmidt
+pass on line~18 is also important; the classical version can lose
+orthogonality if the new vector has a large component along the
+old basis, and the second pass restores it (this is the
+``twice-is-enough'' trick from~\cite{golub2013matrix}).
+
+After all eigenpairs are collected, the singular values are
+$\sigma_i = \sqrt{\max(\lambda_i, 0)}$. The clipping is there
+because round-off sometimes makes tiny eigenvalues slightly
+negative on a matrix that should be PSD. The left singular
+vectors are $u_i = A v_i / \sigma_i$, and the division is skipped
+when $\sigma_i < 10^{-12}$. This is shown in
+Figure 3.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{listing3.png}
+\caption{Construction of the truncated SVD from the eigendecomposition of $B = A^{\mathsf T}A$.}
+\label{fig:svdcode}
+\end{figure}
+
+A separate function, only called when the \verb|--validate| flag
+is passed on the command line, compares the singular values
+against \texttt{numpy.linalg.svd}. This is the only place in the
+code where a library decomposition is imported, and it is
+imported locally inside that function. The result is just printed
+for the report and is never used in computing $U$, $\sigma$, or
+$V^{\mathsf T}$.
+
+\section{Results}\label{sec:results}
+
+After preprocessing, $A$ has shape $6923 \times 500$, with
+$\|A\|_F^2 = 500$ by construction. The vocabulary turned out
+larger than expected for $500$ documents, mostly because BBC
+articles use a lot of named entities (people, companies, places)
+that survive the stop-word filter and the $\mathrm{df} \ge 2$
+cut. Reloading \texttt{tfidf\_matrix.npy} and computing $\|A\|_F$
+gives $\sqrt{500} \approx 22.36$, which is what the energy
+analysis below uses as a reference.
+
+\subsection{Singular value spectrum}
+
+The top-$50$ singular values and the cumulative energy curve are
+shown in Fig.~\ref{fig:sv}. The first singular value is
+$\sigma_1 = 3.92$, clearly above the next two
+($\sigma_2 = 2.83$, $\sigma_3 = 2.78$), and after that the
+spectrum drops slowly down to $\sigma_{50} = 1.31$ in something
+close to a power-law shape.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{singular_value_decay.png}
+\caption{Top-$50$ singular value decay (left, log scale) and
+cumulative spectral energy
+$\sum_{i \le k} \sigma_i^2 / \|A\|_F^2$ (right). The $90\%$ energy
+line is shown for reference; on this TF--IDF matrix the threshold
+is not reached within the computed top-$50$ components.}
+\label{fig:sv}
+\end{figure}
+
+The cumulative energy is normalised by $\|A\|_F^2$, the energy of
+the full matrix. An earlier version of the code divided by the
+sum of just the top-$50$ squared singular values, which always
+reached $1.0$ at $k = 50$ and made it look like the truncation
+captured everything. With the correct denominator (the
+Frobenius identity $\|A\|_F^2 = \sum_i \sigma_i^2$ over the full
+spectrum), the top-$50$ accounts for only $29.60\%$ of the
+total, and the $90\%$ threshold is not reached within $k = 50$.
+This is normal for TF--IDF: IDF gives big weights to rare words,
+and those rare words produce a lot of small, mutually orthogonal
+singular directions.
+
+\subsection{Reconstruction error}
+
+The reconstruction error $\|A - A_k\|_F$ at the requested ranks
+is given in Table~\ref{tab:recon} and plotted in
+Fig.~\ref{fig:recon}. The values decrease monotonically with $k$,
+as expected from Eckart--Young. Compared to $\|A\|_F = 22.36$,
+even $k = 50$ leaves the residual at $0.84$ in relative terms,
+and going from $k = 2$ to $k = 50$ only drops the absolute error
+by about $14\%$ of $\|A\|_F$. This is the same heavy-tailed
+spectrum story as in the energy plot.
+
+\begin{table}[h]
+\centering
+\caption{Frobenius reconstruction error vs.\ rank.}
+\label{tab:recon}
+\footnotesize
+\begin{tabular}{rrr}
+\toprule
+$k$ & $\|A-A_k\|_F$ & relative \\
+\midrule
+$2$  & $21.832$ & $0.976$ \\
+$5$  & $21.382$ & $0.956$ \\
+$10$ & $20.928$ & $0.936$ \\
+$20$ & $20.270$ & $0.906$ \\
+$50$ & $18.762$ & $0.839$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{reconstruction_errors.png}
+\caption{Frobenius reconstruction error $\|A - A_k\|_F$ at
+$k \in \{2, 5, 10, 20, 50\}$, plotted from the data in
+\texttt{reconstruction\_errors.txt}.}
+\label{fig:recon}
+\end{figure}
+
+\subsection{Validation against \texttt{numpy.linalg.svd}}
+
+The validation routine reported a maximum absolute difference of
+$8.053 \times 10^{-8}$ between the top-$50$ singular values from
+this implementation and those from \texttt{numpy.linalg.svd}, and
+a mean of $2.042 \times 10^{-8}$. The project specification asks
+for less than $10^{-3}$, so the result is about four orders of
+magnitude better. Before adding the re-orthogonalisation step,
+deflation alone could not hold this kind of accuracy across all
+$50$ rounds.
+
+\subsection{Topic interpretation}
+
+The ten terms with the largest absolute weight in each of the
+first five left singular vectors $U_{:, i}$ are saved to
+\texttt{topic\_terms/topic\_\{1..5\}\_terms.txt}. The files are
+reproduced below, with a short comment on each axis. The signs
+matter: each axis is a contrast between two groups of words, not
+just one cluster.
+
+\smallskip
+\noindent\textbf{Topic 1.}
+\begin{verbatim}
+Topic 1  (sigma = 3.918736)
+----------------------------------------
+  film         0.176   won          0.099
+  best         0.159   government   0.089
+  year         0.151   race         0.087
+  world        0.117   last         0.086
+  people       0.102   olympic      0.086
+\end{verbatim}
+
+All ten top terms here have positive weights and come from every
+category. This is the ``average document'' direction that always
+shows up first in LSA: it picks up the words that appear in
+roughly every news article, regardless of topic. The actual
+contrast between categories starts from the next axis.
+
+\smallskip
+\noindent\textbf{Topic 2.}
+\begin{verbatim}
+Topic 2  (sigma = 2.832419)
+----------------------------------------
+  film        -0.318   greek        0.191
+  kenteris     0.220   athens       0.156
+  thanou       0.195   tests        0.132
+  best        -0.193   drugs        0.131
+  iaaf         0.192   olympic      0.130
+\end{verbatim}
+
+This axis is a clear contrast. On the negative side
+(\textit{film}, \textit{best}) there is entertainment vocabulary,
+and on the positive side a tight group of athletics and doping
+words. Looking up \textit{kenteris} and \textit{thanou} explained
+this: they are the two Greek sprinters who were involved in the
+$2004$ Athens Olympics doping case. So the second axis is mostly
+driven by one specific news event in the corpus, which is an
+interesting reminder that big singular values do not always mean
+big general topics.
+
+\smallskip
+\noindent\textbf{Topic 3.}
+\begin{verbatim}
+Topic 3  (sigma = 2.783929)
+----------------------------------------
+  best         0.253   government  -0.127
+  film         0.240   award        0.115
+  mobile      -0.140   people      -0.106
+  awards       0.134   actor        0.095
+  won          0.133   olympic      0.092
+\end{verbatim}
+
+This one is cleaner than axis~$2$ as a topic. The positive side
+collects awards/entertainment words (\textit{best, film, awards,
+won, actor}), and the negative side has tech and politics words
+(\textit{mobile, government, people}). The positive pole is a
+real theme, not just one event.
+
+\smallskip
+\noindent\textbf{Topic 4.}
+\begin{verbatim}
+Topic 4  (sigma = 2.579141)
+----------------------------------------
+  kenteris    -0.234   film        -0.164
+  thanou      -0.208   race         0.164
+  greek       -0.205   tests       -0.144
+  iaaf        -0.195   world        0.131
+  indoor       0.166   holmes       0.130
+\end{verbatim}
+
+Axis~$4$ uses most of the same words as axis~$2$ but with the
+opposite sign, and adds a new positive pole around British indoor
+athletics (\textit{indoor, race, holmes}; \textit{holmes} is the
+British runner Kelly Holmes). So this axis is separating two
+different stories inside the \textit{sport} category, not two
+different categories. The singular vectors really are just the
+directions of maximum variance --- they don't have to line up with
+the category labels.
+
+\smallskip
+\noindent\textbf{Topic 5.}
+\begin{verbatim}
+Topic 5  (sigma = 2.241412)
+----------------------------------------
+  mobile       0.292   phone        0.156
+  government  -0.182   labour      -0.141
+  microsoft    0.163   phones       0.136
+  blair       -0.161   software     0.121
+  users        0.157   economy     -0.121
+\end{verbatim}
+
+This is probably the most readable axis as a topic. The positive
+side is technology (\textit{mobile, microsoft, users, phone,
+phones, software}) and the negative side is UK politics and
+economy (\textit{government, blair, labour, economy}). The
+strange thing is that this is only the fifth axis, even though it
+is the one that lines up most naturally with the original
+categories.
+
+\subsection{Two-dimensional document projection}
+
+To see how well the SVD axes match the original five categories,
+the documents are projected onto the first two concept dimensions
+through $D = \Sigma_2 V_2^{\mathsf T}$ and coloured by their true
+category in Fig.~\ref{fig:embed}. The picture is consistent with
+the topic analysis above. \textit{Sport} forms a separate cluster
+at the top, driven by the positive pole of axis~$2$, and
+\textit{entertainment} forms a clear cluster at the bottom along
+the same axis. \textit{Business} and \textit{politics} are
+stacked on top of each other near $c_2 \approx 0$. This makes
+sense because the direction that would actually separate them is
+axis~$5$, which isn't visible in a 2-D plot.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{document_embeddings_2D.png}
+\caption{Documents projected onto the top-$2$ SVD concept
+dimensions, coloured by ground-truth category. Sport and
+entertainment separate cleanly along $c_2$; business and
+politics overlap along the $c_2 \approx 0$ band, since their
+separating direction sits on axis~$5$ rather than axis~$2$.}
+\label{fig:embed}
+\end{figure}
+
+
+\section{Discussion}
+
+Two things came out of this project that I think are worth
+noting.
+
+The first is on the numerical side. With only deflation, the
+singular values started drifting away from the reference around
+component~$20$, and by the time the full $50$ were computed the
+error was no longer negligible. Adding two passes of
+Gram--Schmidt re-orthogonalisation fixed this completely and
+brought the maximum error down to about $8 \times 10^{-8}$. So
+for a fifty-step Power Method, deflation is doing the easy part,
+and the re-orthogonalisation is what actually keeps the
+eigenvectors accurate.
+
+The second is more on the LSA side. Axis~$5$ is the one that
+matches the original categories best (tech vs.\ politics), but it
+is only the fifth axis. Axis~$2$, which is much higher up the
+spectrum, mostly comes from one specific news event. So picking
+topics by singular value alone tends to favour big concrete
+events over broad themes, which is one of the standard
+criticisms of LSA. The energy numbers tell the same story: the
+top-$50$ together only cover $29.6\%$ of $\|A\|_F^2$, because
+TF--IDF spreads most of the variance across a long tail of rare
+words. For visualisation and category separation the truncation
+still works fine, since axes~$2$--$5$ are clearly informative.
+
+
+\section{Conclusion}
+
+This project implements a truncated SVD from scratch by going
+through the eigendecomposition of $B = A^{\mathsf T}A$, using the
+Power Method together with Hotelling deflation and Gram--Schmidt
+re-orthogonalisation. On a $6923 \times 500$ BBC News TF--IDF
+matrix, the top-$50$ singular values match
+\texttt{numpy.linalg.svd} to within $8 \times 10^{-8}$. The
+recovered axes line up with recognisable themes
+(awards/entertainment, the $2004$ Athens doping case,
+tech vs.\ politics) and the 2-D projection cleanly separates
+\textit{sport} and \textit{entertainment} from the rest. The
+energy result ($29.6\%$ at $k = 50$) shows that TF--IDF matrices
+need a much larger $k$ to be captured by truncation, even when
+the corpus has a small number of clear categories.
+
+\begin{thebibliography}{9}
+
+\bibitem{golub2013matrix}
+G. H. Golub and C. F. Van Loan, \emph{Matrix Computations},
+4th ed. Johns Hopkins University Press, 2013.
+
+\bibitem{deerwester1990lsi}
+S. Deerwester, S. T. Dumais, G. W. Furnas, T. K. Landauer, and
+R. Harshman, ``Indexing by latent semantic analysis,''
+\emph{J. American Society for Information Science},
+vol. 41, no. 6, pp. 391--407, 1990.
+
+\bibitem{greene2006bbc}
+D. Greene and P. Cunningham, ``Practical solutions to the problem
+of diagonal dominance in kernel document clustering,'' in
+\emph{Proc. 23rd Int. Conf. on Machine Learning (ICML)}, 2006,
+pp. 377--384.
+
+\end{thebibliography}
+
+\end{document}

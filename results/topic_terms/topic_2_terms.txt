@@ -1,0 +1,12 @@
+Topic 2  (sigma = 2.832419)
+----------------------------------------
+  film                  weight = -0.318162
+  kenteris              weight =  0.220014
+  thanou                weight =  0.195406
+  best                  weight = -0.192599
+  iaaf                  weight =  0.191927
+  greek                 weight =  0.190814
+  athens                weight =  0.156438
+  tests                 weight =  0.131593
+  drugs                 weight =  0.130699
+  olympic               weight =  0.130333

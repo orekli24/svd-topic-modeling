@@ -1,0 +1,12 @@
+Topic 1  (sigma = 3.918736)
+----------------------------------------
+  film                  weight =  0.175864
+  best                  weight =  0.159412
+  year                  weight =  0.151458
+  world                 weight =  0.117454
+  people                weight =  0.101535
+  won                   weight =  0.098629
+  government            weight =  0.088812
+  race                  weight =  0.087214
+  last                  weight =  0.086300
+  olympic               weight =  0.085560

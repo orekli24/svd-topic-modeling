@@ -1,0 +1,12 @@
+Topic 3  (sigma = 2.783929)
+----------------------------------------
+  best                  weight =  0.253289
+  film                  weight =  0.239671
+  mobile                weight = -0.140228
+  awards                weight =  0.133506
+  won                   weight =  0.132744
+  government            weight = -0.126688
+  award                 weight =  0.115272
+  people                weight = -0.106184
+  actor                 weight =  0.095059
+  olympic               weight =  0.091680

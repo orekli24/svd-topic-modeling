@@ -1,0 +1,22 @@
+# Local environments and Python artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+# Dataset and generated files
+data/
+output/
+*.npy
+# macOS
+.DS_Store
+__MACOSX/
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz

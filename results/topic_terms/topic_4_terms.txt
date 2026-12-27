@@ -1,0 +1,12 @@
+Topic 4  (sigma = 2.579141)
+----------------------------------------
+  kenteris              weight = -0.233589
+  thanou                weight = -0.207843
+  greek                 weight = -0.204554
+  iaaf                  weight = -0.194953
+  indoor                weight =  0.165503
+  film                  weight = -0.164049
+  race                  weight =  0.163597
+  tests                 weight = -0.144276
+  world                 weight =  0.131362
+  holmes                weight =  0.130464

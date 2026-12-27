@@ -1,0 +1,1 @@
+Algorithms process data using matrices and efficient numerical methods.

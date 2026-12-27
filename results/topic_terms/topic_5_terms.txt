@@ -1,0 +1,12 @@
+Topic 5  (sigma = 2.241412)
+----------------------------------------
+  mobile                weight =  0.292438
+  government            weight = -0.182434
+  microsoft             weight =  0.163061
+  blair                 weight = -0.161474
+  users                 weight =  0.157428
+  phone                 weight =  0.156114
+  labour                weight = -0.140567
+  phones                weight =  0.136106
+  software              weight =  0.121160
+  economy               weight = -0.121090
